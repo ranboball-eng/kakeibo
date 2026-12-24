@@ -1,0 +1,1075 @@
+<!DOCTYPE html>
+<html lang="ja" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#09090b" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <title>予算引き算家計簿</title>
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- html2canvas for saving monthly report as PNG -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+  <!-- Google Fonts: Inter & Noto Sans JP -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+JP:wght@400;500;600;700&display=swap" rel="stylesheet" />
+
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'Noto Sans JP', 'sans-serif'],
+          },
+          colors: {
+            surface: {
+              950: '#09090b',
+              900: '#121215',
+              800: '#1c1c21',
+              700: '#27272e',
+            }
+          }
+        }
+      }
+    };
+  </script>
+
+  <style>
+    * {
+      -webkit-tap-highlight-color: transparent;
+      box-sizing: border-box;
+    }
+    body {
+      background-color: #09090b;
+      color: #f4f4f5;
+      font-family: 'Inter', 'Noto Sans JP', sans-serif;
+      overscroll-behavior-y: none;
+    }
+    .tabular-nums {
+      font-variant-numeric: tabular-nums;
+    }
+    ::-webkit-scrollbar {
+      width: 4px;
+      height: 4px;
+    }
+    ::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #27272e;
+      border-radius: 9999px;
+    }
+    .sheet-backdrop {
+      transition: opacity 0.2s ease-out;
+    }
+    .sheet-panel {
+      transition: transform 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col items-center bg-surface-950 text-zinc-100">
+
+  <!-- Main Container (max 480px centered for one-handed mobile use) -->
+  <div class="w-full max-w-[480px] min-h-screen bg-surface-950 flex flex-col relative pb-20 shadow-2xl border-x border-white/5">
+
+    <!-- Top Header -->
+    <header class="sticky top-0 z-30 bg-surface-950/90 backdrop-blur-md border-b border-white/10 px-4 py-3 flex items-center justify-between">
+      <div>
+        <h1 class="text-base font-bold tracking-tight text-white flex items-center gap-2">
+          <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
+          予算引き算家計簿
+        </h1>
+        <p id="current-month-label" class="text-[11px] text-zinc-400 mt-0.5 tabular-nums"></p>
+      </div>
+      <div class="flex items-center gap-2">
+        <button id="btn-toggle-edit-mode" type="button"
+          class="px-3 py-2 rounded-xl bg-surface-800 hover:bg-surface-700 border border-white/10 text-zinc-200 text-xs font-semibold transition active:scale-95 flex items-center gap-1.5">
+          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 16V4m0 0L3 8m4-4l4 4m6 0v12m0 0l4-4m-4 4l-4-4"/>
+          </svg>
+          <span id="edit-mode-btn-text">並び替え・編集</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- View: Home -->
+    <main id="view-home" class="flex-1 px-4 pt-4 space-y-4">
+
+      <!-- Summary & Income Card -->
+      <section class="rounded-2xl bg-surface-900 border border-white/10 p-4 shadow-lg space-y-3.5">
+        <!-- Income Row -->
+        <div class="flex items-center justify-between pb-3 border-b border-white/5">
+          <div>
+            <p class="text-[11px] font-medium text-zinc-400">今月の収入合計</p>
+            <div class="flex items-baseline gap-1 mt-0.5">
+              <span class="text-sm text-zinc-400">¥</span>
+              <span id="summary-income" class="text-2xl font-bold text-white tabular-nums">0</span>
+            </div>
+          </div>
+          <button id="btn-open-income-modal" type="button"
+            class="px-3.5 py-2.5 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/30 text-emerald-400 text-xs font-bold transition active:scale-95 flex items-center gap-1.5">
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M12 4v16m8-8H4"/>
+            </svg>
+            収入を入力・編集
+          </button>
+        </div>
+
+        <!-- 3-Metric Grid -->
+        <div class="grid grid-cols-3 gap-2">
+          <div class="rounded-xl bg-surface-800/90 p-2.5 border border-white/5">
+            <p class="text-[10px] text-zinc-400">支出合計</p>
+            <p id="summary-spent" class="text-sm font-bold text-zinc-100 tabular-nums mt-0.5">¥0</p>
+          </div>
+          <div class="rounded-xl bg-surface-800/90 p-2.5 border border-white/5">
+            <p class="text-[10px] text-zinc-400">残り予算合計</p>
+            <p id="summary-remaining" class="text-sm font-bold text-emerald-400 tabular-nums mt-0.5">¥0</p>
+          </div>
+          <div class="rounded-xl bg-surface-800/90 p-2.5 border border-white/5">
+            <p class="text-[10px] text-zinc-400">実質収支</p>
+            <p id="summary-net" class="text-sm font-bold text-white tabular-nums mt-0.5">¥0</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- Toolbar Row -->
+      <div class="flex items-center justify-between px-1">
+        <p id="list-mode-label" class="text-xs font-semibold text-zinc-400">項目別・引き算電卓</p>
+        <button id="btn-add-category" type="button"
+          class="px-3 py-1.5 rounded-xl bg-surface-800 hover:bg-surface-700 border border-white/10 text-emerald-400 text-xs font-semibold transition active:scale-95 flex items-center gap-1">
+          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M12 4v16m8-8H4"/>
+          </svg>
+          項目を追加
+        </button>
+      </div>
+
+      <!-- Edit Mode Banner -->
+      <div id="edit-mode-banner" class="hidden rounded-xl bg-amber-500/10 border border-amber-500/30 px-3.5 py-2.5 flex items-center justify-between">
+        <p class="text-[11px] text-amber-300 font-medium">
+          ↑↓で順番を入れ替え、予算額を直接編集できます
+        </p>
+        <button id="btn-done-edit-mode" type="button"
+          class="px-3 py-1 rounded-lg bg-amber-500 text-surface-950 text-xs font-bold active:scale-95 transition">
+          完了
+        </button>
+      </div>
+
+      <!-- Categories List -->
+      <section id="category-list" class="space-y-2.5 pb-6">
+        <!-- Rendered by JS -->
+      </section>
+    </main>
+
+    <!-- View: Report -->
+    <main id="view-report" class="hidden flex-1 px-4 pt-4 space-y-4 pb-6">
+      <div class="flex items-center justify-between">
+        <h2 class="text-sm font-bold text-zinc-200">月次レポート</h2>
+        <button id="btn-download-report" type="button"
+          class="px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-surface-950 text-xs font-bold transition active:scale-95 flex items-center gap-1.5 shadow-lg shadow-emerald-500/20">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/>
+          </svg>
+          PNGで保存
+        </button>
+      </div>
+
+      <!-- html2canvas Target Area -->
+      <div id="report-capture-area" class="rounded-2xl bg-surface-900 border border-white/10 p-5 space-y-4 shadow-xl">
+        <div class="flex items-start justify-between border-b border-white/10 pb-3">
+          <div>
+            <p class="text-[10px] font-bold tracking-widest text-emerald-400 uppercase">MONTHLY REPORT</p>
+            <h3 id="report-month-title" class="text-xl font-bold text-white mt-0.5 tabular-nums"></h3>
+          </div>
+          <span id="report-status-badge" class="inline-block px-2.5 py-1 rounded-full text-[11px] font-bold bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
+            黒字
+          </span>
+        </div>
+
+        <div class="grid grid-cols-2 gap-2.5">
+          <div class="rounded-xl bg-surface-800 p-3 border border-white/5 text-center">
+            <p class="text-[10px] text-zinc-400">収入合計</p>
+            <p id="report-income" class="text-base font-bold text-white tabular-nums mt-0.5">¥0</p>
+          </div>
+          <div class="rounded-xl bg-surface-800 p-3 border border-white/5 text-center">
+            <p class="text-[10px] text-zinc-400">支出合計</p>
+            <p id="report-spent" class="text-base font-bold text-zinc-200 tabular-nums mt-0.5">¥0</p>
+          </div>
+          <div class="rounded-xl bg-surface-800 p-3 border border-white/5 text-center">
+            <p class="text-[10px] text-zinc-400">予算合計</p>
+            <p id="report-budget" class="text-base font-bold text-zinc-300 tabular-nums mt-0.5">¥0</p>
+          </div>
+          <div class="rounded-xl bg-surface-800 p-3 border border-white/5 text-center">
+            <p class="text-[10px] text-zinc-400">実質収支</p>
+            <p id="report-net" class="text-base font-bold text-emerald-400 tabular-nums mt-0.5">¥0</p>
+          </div>
+        </div>
+
+        <!-- Category Breakdown Table -->
+        <div class="space-y-1.5">
+          <div class="grid grid-cols-12 text-[10px] font-semibold text-zinc-500 px-1.5 pb-1 border-b border-white/10">
+            <div class="col-span-4">項目</div>
+            <div class="col-span-3 text-right">予算</div>
+            <div class="col-span-2 text-right">支出</div>
+            <div class="col-span-3 text-right">残額</div>
+          </div>
+          <div id="report-rows" class="space-y-1 text-xs">
+            <!-- Rendered by JS -->
+          </div>
+        </div>
+      </div>
+
+      <!-- Next Month Reset Section -->
+      <div class="rounded-2xl bg-surface-900 border border-red-500/20 p-4 space-y-3">
+        <div>
+          <h3 class="text-xs font-bold text-red-400">翌月用にリセット</h3>
+          <p class="text-[11px] text-zinc-400 mt-1 leading-relaxed">
+            項目の並び順と予算額は維持したまま、すべての支出履歴と収入を0円にリセットします。
+          </p>
+        </div>
+        <button id="btn-open-reset-modal" type="button"
+          class="w-full py-2.5 rounded-xl bg-red-500/15 hover:bg-red-500/25 border border-red-500/30 text-red-400 text-xs font-bold transition active:scale-[0.98]">
+          翌月用にリセットする
+        </button>
+      </div>
+    </main>
+
+    <!-- Bottom Navigation -->
+    <nav class="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-[480px] z-30 bg-surface-950/95 backdrop-blur-lg border-t border-white/10 px-6 py-2 flex items-center justify-around">
+      <button data-tab="home" type="button" class="nav-tab flex flex-col items-center gap-1 text-emerald-400 transition px-6 py-1">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 7h6m0 10v-3m-3 3h.01M9 17h.01M9 14h.01M12 14h.01M15 11h.01M12 11h.01M9 11h.01M7 21h10a2 2 0 002-2V5a2 2 0 00-2-2H7a2 2 0 00-2 2v14a2 2 0 002 2z"/>
+        </svg>
+        <span class="text-[10px] font-bold">電卓</span>
+      </button>
+      <button data-tab="report" type="button" class="nav-tab flex flex-col items-center gap-1 text-zinc-500 hover:text-zinc-300 transition px-6 py-1">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 17v-2m3 2v-4m3 4v-6m2 10H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/>
+        </svg>
+        <span class="text-[10px] font-bold">レポート</span>
+      </button>
+    </nav>
+
+    <!-- Toast -->
+    <div id="toast" class="fixed top-16 left-1/2 -translate-x-1/2 z-[60] pointer-events-none opacity-0 transition-opacity duration-200">
+      <div id="toast-inner" class="px-4 py-2 rounded-full bg-surface-800 border border-white/15 text-white text-xs font-semibold shadow-2xl whitespace-nowrap"></div>
+    </div>
+
+    <!-- Bottom Sheet: Calculator & Category Management -->
+    <div id="sheet-deduct" class="fixed inset-0 z-50 hidden">
+      <div class="sheet-backdrop absolute inset-0 bg-black/75 backdrop-blur-sm opacity-0" data-close="sheet-deduct"></div>
+      <div class="sheet-panel absolute bottom-0 left-1/2 -translate-x-1/2 translate-y-full w-full max-w-[480px] bg-surface-900 border-t border-white/15 rounded-t-3xl p-4 shadow-2xl space-y-3.5 max-h-[92vh] overflow-y-auto">
+        <!-- Handle -->
+        <div class="w-10 h-1 rounded-full bg-zinc-700 mx-auto"></div>
+
+        <!-- Header -->
+        <div class="flex items-start justify-between gap-2">
+          <div class="min-w-0">
+            <h3 id="deduct-cat-name" class="text-lg font-bold text-white truncate"></h3>
+            <p id="deduct-cat-budget-label" class="text-xs text-zinc-400 tabular-nums mt-0.5">予算 ¥0</p>
+          </div>
+          <div class="text-right shrink-0">
+            <p class="text-[10px] text-zinc-400">残額</p>
+            <p id="deduct-cat-remaining" class="text-xl font-bold tabular-nums text-emerald-400">¥0</p>
+          </div>
+        </div>
+
+        <!-- Quick Action Buttons (Budget Change / Delete) -->
+        <div class="flex items-center gap-2">
+          <button id="btn-sheet-change-budget" type="button"
+            class="flex-1 py-2 rounded-xl bg-surface-800 hover:bg-surface-700 border border-white/10 text-zinc-200 text-xs font-semibold transition active:scale-95">
+            予算を変更
+          </button>
+          <button id="btn-sheet-delete-cat" type="button"
+            class="px-3.5 py-2 rounded-xl bg-red-500/10 hover:bg-red-500/20 border border-red-500/25 text-red-400 text-xs font-semibold transition active:scale-95">
+            項目削除
+          </button>
+        </div>
+
+        <!-- Calculator Display -->
+        <div class="space-y-2">
+          <div class="rounded-2xl bg-surface-950 border border-white/10 px-4 py-2.5 flex items-center justify-between">
+            <span class="text-red-400 font-bold text-lg">− ¥</span>
+            <span id="calc-display" class="text-3xl font-bold text-white tabular-nums">0</span>
+          </div>
+          <input id="calc-note" type="text" placeholder="メモ（任意）"
+            class="w-full rounded-xl bg-surface-800 border border-white/10 px-3.5 py-2 text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-emerald-500/60" />
+        </div>
+
+        <!-- Keypad -->
+        <div class="grid grid-cols-3 gap-2">
+          <button data-key="7" type="button" class="calc-key h-12 rounded-xl bg-surface-800 hover:bg-surface-700 text-white text-lg font-semibold active:scale-95 transition">7</button>
+          <button data-key="8" type="button" class="calc-key h-12 rounded-xl bg-surface-800 hover:bg-surface-700 text-white text-lg font-semibold active:scale-95 transition">8</button>
+          <button data-key="9" type="button" class="calc-key h-12 rounded-xl bg-surface-800 hover:bg-surface-700 text-white text-lg font-semibold active:scale-95 transition">9</button>
+          <button data-key="4" type="button" class="calc-key h-12 rounded-xl bg-surface-800 hover:bg-surface-700 text-white text-lg font-semibold active:scale-95 transition">4</button>
+          <button data-key="5" type="button" class="calc-key h-12 rounded-xl bg-surface-800 hover:bg-surface-700 text-white text-lg font-semibold active:scale-95 transition">5</button>
+          <button data-key="6" type="button" class="calc-key h-12 rounded-xl bg-surface-800 hover:bg-surface-700 text-white text-lg font-semibold active:scale-95 transition">6</button>
+          <button data-key="1" type="button" class="calc-key h-12 rounded-xl bg-surface-800 hover:bg-surface-700 text-white text-lg font-semibold active:scale-95 transition">1</button>
+          <button data-key="2" type="button" class="calc-key h-12 rounded-xl bg-surface-800 hover:bg-surface-700 text-white text-lg font-semibold active:scale-95 transition">2</button>
+          <button data-key="3" type="button" class="calc-key h-12 rounded-xl bg-surface-800 hover:bg-surface-700 text-white text-lg font-semibold active:scale-95 transition">3</button>
+          <button data-key="00" type="button" class="calc-key h-12 rounded-xl bg-surface-800 hover:bg-surface-700 text-zinc-300 text-base font-semibold active:scale-95 transition">00</button>
+          <button data-key="0" type="button" class="calc-key h-12 rounded-xl bg-surface-800 hover:bg-surface-700 text-white text-lg font-semibold active:scale-95 transition">0</button>
+          <button data-key="BS" type="button" class="calc-key h-12 rounded-xl bg-surface-800 hover:bg-surface-700 text-zinc-300 active:scale-95 transition flex items-center justify-center">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 14l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2M3 12l6.414 6.414a2 2 0 001.414.586H19a2 2 0 002-2V7a2 2 0 00-2-2h-8.172a2 2 0 00-1.414.586L3 12z"/>
+            </svg>
+          </button>
+        </div>
+
+        <!-- Deduct Button -->
+        <button id="btn-confirm-deduct" type="button"
+          class="w-full py-3.5 rounded-xl bg-red-500 hover:bg-red-400 text-white text-sm font-bold shadow-lg shadow-red-500/20 transition active:scale-[0.98]">
+          引く（支出）
+        </button>
+
+        <!-- History List -->
+        <div class="pt-2 border-t border-white/10">
+          <div class="flex items-center justify-between mb-2">
+            <span class="text-xs font-semibold text-zinc-400">履歴一覧</span>
+            <button id="btn-undo-last" type="button" class="text-xs text-amber-400 hover:text-amber-300 font-semibold hidden">
+              1つ戻す
+            </button>
+          </div>
+          <div id="deduct-history-list" class="max-h-36 overflow-y-auto space-y-1.5">
+            <!-- Rendered by JS -->
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Modal: Income Management (Direct Edit + Multiple Entries) -->
+    <div id="modal-income" class="fixed inset-0 z-50 hidden flex items-center justify-center p-4">
+      <div class="sheet-backdrop absolute inset-0 bg-black/75 backdrop-blur-sm opacity-0" data-close="modal-income"></div>
+      <div class="sheet-panel relative w-full max-w-sm bg-surface-900 border border-white/15 rounded-2xl p-5 shadow-2xl space-y-4">
+        <div class="flex items-center justify-between">
+          <h3 class="text-base font-bold text-white">収入を入力・編集</h3>
+          <button data-close="modal-income" type="button" class="text-zinc-400 hover:text-white text-sm">✕</button>
+        </div>
+
+        <div class="space-y-1.5">
+          <label class="text-[11px] text-zinc-400">収入合計を直接入力（円）</label>
+          <div class="flex gap-2">
+            <input id="input-income-direct" type="number" inputmode="numeric" placeholder="0"
+              class="flex-1 rounded-xl bg-surface-950 border border-white/15 px-3.5 py-2.5 text-lg font-bold text-white tabular-nums focus:outline-none focus:border-emerald-500" />
+            <button id="btn-save-income-direct" type="button"
+              class="px-4 py-2.5 rounded-xl bg-emerald-500 text-surface-950 text-xs font-bold active:scale-95 transition">
+              設定
+            </button>
+          </div>
+        </div>
+
+        <div class="border-t border-white/10 pt-3 space-y-2">
+          <p class="text-[11px] text-zinc-400">または収入を追加（合算）</p>
+          <div class="flex gap-2">
+            <input id="input-income-add-amount" type="number" inputmode="numeric" placeholder="金額"
+              class="w-28 rounded-xl bg-surface-950 border border-white/15 px-3 py-2 text-sm font-bold text-white tabular-nums focus:outline-none focus:border-emerald-500" />
+            <input id="input-income-add-note" type="text" placeholder="メモ（給料など）"
+              class="flex-1 rounded-xl bg-surface-950 border border-white/15 px-3 py-2 text-xs text-white focus:outline-none focus:border-emerald-500" />
+            <button id="btn-add-income-entry" type="button"
+              class="px-3 py-2 rounded-xl bg-surface-800 hover:bg-surface-700 border border-white/10 text-emerald-400 text-xs font-bold active:scale-95 transition">
+              追加
+            </button>
+          </div>
+          <div id="income-history-list" class="max-h-32 overflow-y-auto space-y-1.5 pt-1">
+            <!-- Rendered by JS -->
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Modal: Add Category -->
+    <div id="modal-add-category" class="fixed inset-0 z-50 hidden flex items-center justify-center p-4">
+      <div class="sheet-backdrop absolute inset-0 bg-black/75 backdrop-blur-sm opacity-0" data-close="modal-add-category"></div>
+      <div class="sheet-panel relative w-full max-w-sm bg-surface-900 border border-white/15 rounded-2xl p-5 shadow-2xl space-y-4">
+        <h3 class="text-base font-bold text-white">項目を追加</h3>
+        <div class="space-y-3">
+          <div>
+            <label class="text-[11px] text-zinc-400 block mb-1">項目名</label>
+            <input id="input-new-cat-name" type="text" placeholder="例: 日用品"
+              class="w-full rounded-xl bg-surface-950 border border-white/15 px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-emerald-500" />
+          </div>
+          <div>
+            <label class="text-[11px] text-zinc-400 block mb-1">毎月の予算（円）</label>
+            <input id="input-new-cat-budget" type="number" inputmode="numeric" placeholder="0"
+              class="w-full rounded-xl bg-surface-950 border border-white/15 px-3.5 py-2.5 text-base font-bold text-white tabular-nums focus:outline-none focus:border-emerald-500" />
+          </div>
+        </div>
+        <div class="flex gap-2">
+          <button data-close="modal-add-category" type="button" class="flex-1 py-2.5 rounded-xl bg-surface-800 text-zinc-300 text-xs font-semibold">キャンセル</button>
+          <button id="btn-save-new-cat" type="button" class="flex-1 py-2.5 rounded-xl bg-emerald-500 text-surface-950 text-xs font-bold">追加する</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Modal: Change Single Category Budget -->
+    <div id="modal-change-budget" class="fixed inset-0 z-50 hidden flex items-center justify-center p-4">
+      <div class="sheet-backdrop absolute inset-0 bg-black/75 backdrop-blur-sm opacity-0" data-close="modal-change-budget"></div>
+      <div class="sheet-panel relative w-full max-w-sm bg-surface-900 border border-white/15 rounded-2xl p-5 shadow-2xl space-y-4">
+        <h3 id="modal-budget-title" class="text-base font-bold text-white">予算を変更</h3>
+        <div class="space-y-2">
+          <label class="text-[11px] text-zinc-400">新しい毎月の予算（円）</label>
+          <input id="input-single-budget" type="number" inputmode="numeric" placeholder="0"
+            class="w-full rounded-xl bg-surface-950 border border-white/15 px-4 py-3 text-xl font-bold text-white tabular-nums focus:outline-none focus:border-emerald-500" />
+        </div>
+        <div class="flex gap-2">
+          <button data-close="modal-change-budget" type="button" class="flex-1 py-2.5 rounded-xl bg-surface-800 text-zinc-300 text-xs font-semibold">キャンセル</button>
+          <button id="btn-save-single-budget" type="button" class="flex-1 py-2.5 rounded-xl bg-emerald-500 text-surface-950 text-xs font-bold">保存する</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Modal: Confirm Delete Category -->
+    <div id="modal-delete-cat" class="fixed inset-0 z-50 hidden flex items-center justify-center p-4">
+      <div class="sheet-backdrop absolute inset-0 bg-black/75 backdrop-blur-sm opacity-0" data-close="modal-delete-cat"></div>
+      <div class="sheet-panel relative w-full max-w-sm bg-surface-900 border border-red-500/30 rounded-2xl p-5 shadow-2xl space-y-4">
+        <h3 class="text-base font-bold text-white">項目を削除しますか？</h3>
+        <p id="delete-cat-confirm-text" class="text-xs text-zinc-400 leading-relaxed"></p>
+        <div class="flex gap-2">
+          <button data-close="modal-delete-cat" type="button" class="flex-1 py-2.5 rounded-xl bg-surface-800 text-zinc-300 text-xs font-semibold">キャンセル</button>
+          <button id="btn-confirm-delete-cat" type="button" class="flex-1 py-2.5 rounded-xl bg-red-500 text-white text-xs font-bold">削除する</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Modal: Confirm Next Month Reset -->
+    <div id="modal-reset" class="fixed inset-0 z-50 hidden flex items-center justify-center p-4">
+      <div class="sheet-backdrop absolute inset-0 bg-black/75 backdrop-blur-sm opacity-0" data-close="modal-reset"></div>
+      <div class="sheet-panel relative w-full max-w-sm bg-surface-900 border border-red-500/30 rounded-2xl p-5 shadow-2xl space-y-4">
+        <h3 class="text-base font-bold text-white">翌月用にリセットしますか？</h3>
+        <p class="text-xs text-zinc-400 leading-relaxed">
+          項目の並び順と予算額は維持したまま、すべての支出履歴と収入を0円にリセットします。
+        </p>
+        <div class="flex gap-2">
+          <button data-close="modal-reset" type="button" class="flex-1 py-2.5 rounded-xl bg-surface-800 text-zinc-300 text-xs font-semibold">キャンセル</button>
+          <button id="btn-confirm-reset" type="button" class="flex-1 py-2.5 rounded-xl bg-red-500 text-white text-xs font-bold">リセット実行</button>
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+  <script>
+    const STORAGE_KEY = 'budget_deduct_kakeibo_v2';
+
+    // 13 Default Preset Categories (No extra sub-notes, clean names only)
+    const DEFAULT_CATEGORIES = [
+      { id: 'c1',  name: '娯楽費', budget: 15000, spent: 0, history: [] },
+      { id: 'c2',  name: '食費', budget: 20000, spent: 0, history: [] },
+      { id: 'c3',  name: '光熱費（電気代）', budget: 5000, spent: 0, history: [] },
+      { id: 'c4',  name: '光熱費（ガス代）', budget: 5000, spent: 0, history: [] },
+      { id: 'c5',  name: '光熱費（水道代）', budget: 3000, spent: 0, history: [] },
+      { id: 'c6',  name: '通信費', budget: 10000, spent: 0, history: [] },
+      { id: 'c7',  name: '保険代', budget: 16000, spent: 0, history: [] },
+      { id: 'c8',  name: 'ガソリン代', budget: 10000, spent: 0, history: [] },
+      { id: 'c9',  name: '競馬代', budget: 0, spent: 0, history: [] },
+      { id: 'c10', name: 'プロテイン代', budget: 15000, spent: 0, history: [] },
+      { id: 'c11', name: '身だしなみ代', budget: 6000, spent: 0, history: [] },
+      { id: 'c12', name: 'サブスク代', budget: 0, spent: 0, history: [] },
+      { id: 'c13', name: 'その他', budget: 0, spent: 0, history: [] },
+    ];
+
+    let state = {
+      income: 0,
+      incomeHistory: [],
+      categories: []
+    };
+
+    let isEditMode = false;
+    let activeCategoryId = null;
+    let calcInputStr = '0';
+    let toastTimer = null;
+
+    // Formatting Helpers
+    const formatYen = (num) => {
+      const n = Number(num) || 0;
+      const sign = n < 0 ? '−' : '';
+      return `${sign}¥${Math.abs(n).toLocaleString('ja-JP')}`;
+    };
+
+    const getMonthLabel = () => {
+      const d = new Date();
+      return `${d.getFullYear()}年${d.getMonth() + 1}月`;
+    };
+
+    const getShortDateTime = () => {
+      const d = new Date();
+      return `${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+    };
+
+    const escapeHtml = (str) => String(str || '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+
+    const showToast = (msg) => {
+      const toast = document.getElementById('toast');
+      document.getElementById('toast-inner').textContent = msg;
+      toast.classList.remove('opacity-0');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => toast.classList.add('opacity-0'), 2200);
+    };
+
+    // Storage
+    const loadState = () => {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed && Array.isArray(parsed.categories)) {
+            state = {
+              income: Number(parsed.income) || 0,
+              incomeHistory: Array.isArray(parsed.incomeHistory) ? parsed.incomeHistory : [],
+              categories: parsed.categories.map((c) => ({
+                id: c.id || ('c_' + Math.random().toString(36).slice(2)),
+                name: String(c.name || ''),
+                budget: Number(c.budget) || 0,
+                spent: Number(c.spent) || 0,
+                history: Array.isArray(c.history) ? c.history : []
+              }))
+            };
+            return;
+          }
+        }
+      } catch (e) {
+        console.error('Failed to load state:', e);
+      }
+      state = {
+        income: 0,
+        incomeHistory: [],
+        categories: JSON.parse(JSON.stringify(DEFAULT_CATEGORIES))
+      };
+      saveState();
+    };
+
+    const saveState = () => {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      } catch (e) {
+        console.error('Failed to save state:', e);
+      }
+    };
+
+    // Overlays
+    const openOverlay = (id) => {
+      const el = document.getElementById(id);
+      el.classList.remove('hidden');
+      requestAnimationFrame(() => {
+        const backdrop = el.querySelector('.sheet-backdrop');
+        const panel = el.querySelector('.sheet-panel');
+        if (backdrop) backdrop.classList.remove('opacity-0');
+        if (panel && panel.classList.contains('translate-y-full')) {
+          panel.classList.remove('translate-y-full');
+        }
+      });
+    };
+
+    const closeOverlay = (id) => {
+      const el = document.getElementById(id);
+      const backdrop = el.querySelector('.sheet-backdrop');
+      const panel = el.querySelector('.sheet-panel');
+      if (backdrop) backdrop.classList.add('opacity-0');
+      if (panel && id.startsWith('sheet-')) {
+        panel.classList.add('translate-y-full');
+      }
+      setTimeout(() => el.classList.add('hidden'), 200);
+    };
+
+    // Render Home
+    const renderHome = () => {
+      const totalBudget = state.categories.reduce((sum, c) => sum + (Number(c.budget) || 0), 0);
+      const totalSpent = state.categories.reduce((sum, c) => sum + (Number(c.spent) || 0), 0);
+      const totalRemaining = totalBudget - totalSpent;
+      const netBalance = (Number(state.income) || 0) - totalSpent;
+
+      document.getElementById('summary-income').textContent = (Number(state.income) || 0).toLocaleString('ja-JP');
+      document.getElementById('summary-spent').textContent = formatYen(totalSpent);
+
+      const remEl = document.getElementById('summary-remaining');
+      remEl.textContent = formatYen(totalRemaining);
+      remEl.className = `text-sm font-bold tabular-nums mt-0.5 ${totalRemaining < 0 ? 'text-red-400' : 'text-emerald-400'}`;
+
+      const netEl = document.getElementById('summary-net');
+      netEl.textContent = formatYen(netBalance);
+      netEl.className = `text-sm font-bold tabular-nums mt-0.5 ${netBalance < 0 ? 'text-red-400' : 'text-sky-400'}`;
+
+      // Edit mode UI state
+      document.getElementById('edit-mode-banner').classList.toggle('hidden', !isEditMode);
+      document.getElementById('edit-mode-btn-text').textContent = isEditMode ? '完了' : '並び替え・編集';
+      document.getElementById('list-mode-label').textContent = isEditMode ? '並び替え・予算編集モード' : '項目別・引き算電卓';
+
+      const listEl = document.getElementById('category-list');
+      listEl.innerHTML = '';
+
+      state.categories.forEach((cat, idx) => {
+        const remaining = (Number(cat.budget) || 0) - (Number(cat.spent) || 0);
+        const isDeficit = remaining < 0;
+        const pct = cat.budget > 0
+          ? Math.max(0, Math.min(100, (remaining / cat.budget) * 100))
+          : (isDeficit ? 0 : 100);
+        const barColor = isDeficit
+          ? 'bg-red-500'
+          : (cat.budget === 0 ? 'bg-zinc-600' : (pct < 25 ? 'bg-amber-400' : 'bg-emerald-500'));
+
+        if (isEditMode) {
+          // Reorder & Bulk Budget Edit Card
+          const card = document.createElement('div');
+          card.className = 'rounded-2xl bg-surface-900 border border-amber-500/30 p-3 flex items-center gap-2.5';
+          card.innerHTML = `
+            <div class="flex flex-col gap-1 shrink-0">
+              <button type="button" data-move="up" data-idx="${idx}" ${idx === 0 ? 'disabled' : ''}
+                class="w-8 h-8 rounded-lg bg-surface-800 hover:bg-surface-700 disabled:opacity-30 text-zinc-200 flex items-center justify-center font-bold text-sm active:scale-95 transition">
+                ↑
+              </button>
+              <button type="button" data-move="down" data-idx="${idx}" ${idx === state.categories.length - 1 ? 'disabled' : ''}
+                class="w-8 h-8 rounded-lg bg-surface-800 hover:bg-surface-700 disabled:opacity-30 text-zinc-200 flex items-center justify-center font-bold text-sm active:scale-95 transition">
+                ↓
+              </button>
+            </div>
+            <div class="flex-1 min-w-0 space-y-1.5">
+              <p class="text-sm font-bold text-white truncate">${escapeHtml(cat.name)}</p>
+              <div class="flex items-center gap-2">
+                <label class="text-[11px] text-zinc-400 shrink-0">予算 ¥</label>
+                <input type="number" inputmode="numeric" data-budget-id="${cat.id}" value="${cat.budget}"
+                  class="bulk-budget-input w-full rounded-lg bg-surface-950 border border-white/15 px-2.5 py-1.5 text-sm font-bold text-white tabular-nums focus:outline-none focus:border-emerald-500" />
+              </div>
+            </div>
+          `;
+          listEl.appendChild(card);
+        } else {
+          // Normal Deduction Calculator Card
+          const card = document.createElement('button');
+          card.type = 'button';
+          card.className = `w-full text-left rounded-2xl bg-surface-900 hover:bg-surface-800/90 border ${isDeficit ? 'border-red-500/45' : 'border-white/5'} p-4 transition active:scale-[0.985] shadow-md`;
+          card.innerHTML = `
+            <div class="flex items-center justify-between gap-3">
+              <h3 class="text-sm font-bold text-white truncate">${escapeHtml(cat.name)}</h3>
+              <div class="text-right shrink-0 flex items-center gap-2">
+                ${isDeficit ? `<span class="text-[10px] font-bold text-red-400 bg-red-500/15 border border-red-500/25 px-1.5 py-0.5 rounded">赤字</span>` : ''}
+                <p class="text-xl font-bold tabular-nums leading-tight ${isDeficit ? 'text-red-400' : 'text-emerald-400'}">
+                  ${formatYen(remaining)}
+                </p>
+              </div>
+            </div>
+            <div class="mt-2.5">
+              <div class="h-1.5 w-full bg-surface-800 rounded-full overflow-hidden">
+                <div class="h-full ${barColor} rounded-full transition-all duration-300" style="width: ${isDeficit ? 100 : pct}%"></div>
+              </div>
+              <div class="flex items-center justify-between mt-1.5 text-[11px] text-zinc-400 tabular-nums">
+                <span>予算 ${formatYen(cat.budget)}</span>
+                <span>支出 ${formatYen(cat.spent)}</span>
+              </div>
+            </div>
+          `;
+          card.addEventListener('click', () => openDeductSheet(cat.id));
+          listEl.appendChild(card);
+        }
+      });
+
+      // Bind Edit Mode actions
+      if (isEditMode) {
+        listEl.querySelectorAll('[data-move]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const idx = Number(btn.dataset.idx);
+            const dir = btn.dataset.move;
+            const targetIdx = dir === 'up' ? idx - 1 : idx + 1;
+            if (targetIdx < 0 || targetIdx >= state.categories.length) return;
+            const temp = state.categories[idx];
+            state.categories[idx] = state.categories[targetIdx];
+            state.categories[targetIdx] = temp;
+            saveState();
+            renderHome();
+          });
+        });
+
+        listEl.querySelectorAll('.bulk-budget-input').forEach((input) => {
+          input.addEventListener('change', () => {
+            const cat = state.categories.find(c => c.id === input.dataset.budgetId);
+            if (!cat) return;
+            cat.budget = Math.max(0, parseInt(input.value, 10) || 0);
+            input.value = cat.budget;
+            saveState();
+            const totalBudget = state.categories.reduce((sum, c) => sum + (Number(c.budget) || 0), 0);
+            const totalSpent = state.categories.reduce((sum, c) => sum + (Number(c.spent) || 0), 0);
+            const totalRemaining = totalBudget - totalSpent;
+            const remEl = document.getElementById('summary-remaining');
+            remEl.textContent = formatYen(totalRemaining);
+            remEl.className = `text-sm font-bold tabular-nums mt-0.5 ${totalRemaining < 0 ? 'text-red-400' : 'text-emerald-400'}`;
+          });
+        });
+      }
+    };
+
+    // Deduction Sheet
+    const openDeductSheet = (catId) => {
+      const cat = state.categories.find(c => c.id === catId);
+      if (!cat) return;
+      activeCategoryId = catId;
+      calcInputStr = '0';
+      document.getElementById('calc-display').textContent = '0';
+      document.getElementById('calc-note').value = '';
+      updateSheetHeader(cat);
+      renderDeductHistory(cat);
+      openOverlay('sheet-deduct');
+    };
+
+    const updateSheetHeader = (cat) => {
+      document.getElementById('deduct-cat-name').textContent = cat.name;
+      document.getElementById('deduct-cat-budget-label').textContent = `予算 ${formatYen(cat.budget)} / 支出 ${formatYen(cat.spent)}`;
+      const rem = (Number(cat.budget) || 0) - (Number(cat.spent) || 0);
+      const remEl = document.getElementById('deduct-cat-remaining');
+      remEl.textContent = formatYen(rem);
+      remEl.className = `text-xl font-bold tabular-nums ${rem < 0 ? 'text-red-400' : 'text-emerald-400'}`;
+    };
+
+    const renderDeductHistory = (cat) => {
+      const histEl = document.getElementById('deduct-history-list');
+      const undoBtn = document.getElementById('btn-undo-last');
+      const history = cat.history || [];
+
+      if (history.length === 0) {
+        histEl.innerHTML = `<p class="text-[11px] text-zinc-500 text-center py-2">履歴はありません</p>`;
+        undoBtn.classList.add('hidden');
+        return;
+      }
+
+      undoBtn.classList.remove('hidden');
+      histEl.innerHTML = '';
+      for (let i = history.length - 1; i >= 0; i--) {
+        const h = history[i];
+        const row = document.createElement('div');
+        row.className = 'flex items-center justify-between gap-2 bg-surface-800/80 border border-white/5 px-2.5 py-2 rounded-xl';
+        row.innerHTML = `
+          <div class="min-w-0 flex-1">
+            <div class="flex items-center gap-2">
+              <span class="text-[10px] text-zinc-500 tabular-nums shrink-0">${escapeHtml(h.date)}</span>
+              <span class="text-xs text-zinc-200 truncate">${escapeHtml(h.note || '支出')}</span>
+            </div>
+          </div>
+          <div class="flex items-center gap-2 shrink-0">
+            <span class="text-xs font-bold text-red-400 tabular-nums">−${formatYen(h.amount)}</span>
+            <button type="button" data-del-idx="${i}" class="p-1 text-zinc-500 hover:text-red-400 transition" title="削除">
+              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/>
+              </svg>
+            </button>
+          </div>
+        `;
+        row.querySelector('[data-del-idx]').addEventListener('click', () => {
+          const removed = cat.history.splice(i, 1)[0];
+          cat.spent = Math.max(0, (Number(cat.spent) || 0) - (Number(removed.amount) || 0));
+          saveState();
+          renderHome();
+          updateSheetHeader(cat);
+          renderDeductHistory(cat);
+          showToast('履歴を削除しました');
+        });
+        histEl.appendChild(row);
+      }
+    };
+
+    // Income History
+    const renderIncomeHistory = () => {
+      const listEl = document.getElementById('income-history-list');
+      const items = state.incomeHistory || [];
+      if (items.length === 0) {
+        listEl.innerHTML = '';
+        return;
+      }
+      listEl.innerHTML = '';
+      for (let i = items.length - 1; i >= 0; i--) {
+        const entry = items[i];
+        const row = document.createElement('div');
+        row.className = 'flex items-center justify-between bg-surface-800 px-2.5 py-1.5 rounded-lg text-xs';
+        row.innerHTML = `
+          <div class="truncate text-zinc-300">${escapeHtml(entry.note || '収入')}</div>
+          <div class="flex items-center gap-2 shrink-0">
+            <span class="font-bold text-emerald-400 tabular-nums">+${formatYen(entry.amount)}</span>
+            <button type="button" class="text-zinc-500 hover:text-red-400">✕</button>
+          </div>
+        `;
+        row.querySelector('button').addEventListener('click', () => {
+          const removed = state.incomeHistory.splice(i, 1)[0];
+          state.income = Math.max(0, (Number(state.income) || 0) - (Number(removed.amount) || 0));
+          document.getElementById('input-income-direct').value = state.income;
+          saveState();
+          renderHome();
+          renderIncomeHistory();
+        });
+        listEl.appendChild(row);
+      }
+    };
+
+    // Report View
+    const renderReport = () => {
+      document.getElementById('report-month-title').textContent = getMonthLabel();
+      const totalBudget = state.categories.reduce((sum, c) => sum + (Number(c.budget) || 0), 0);
+      const totalSpent = state.categories.reduce((sum, c) => sum + (Number(c.spent) || 0), 0);
+      const netBalance = (Number(state.income) || 0) - totalSpent;
+
+      document.getElementById('report-income').textContent = formatYen(state.income);
+      document.getElementById('report-spent').textContent = formatYen(totalSpent);
+      document.getElementById('report-budget').textContent = formatYen(totalBudget);
+
+      const netEl = document.getElementById('report-net');
+      netEl.textContent = formatYen(netBalance);
+      netEl.className = `text-base font-bold tabular-nums mt-0.5 ${netBalance < 0 ? 'text-red-400' : 'text-emerald-400'}`;
+
+      const badge = document.getElementById('report-status-badge');
+      if (netBalance < 0) {
+        badge.textContent = '赤字';
+        badge.className = 'inline-block px-2.5 py-1 rounded-full text-[11px] font-bold bg-red-500/15 text-red-400 border border-red-500/30';
+      } else {
+        badge.textContent = '黒字';
+        badge.className = 'inline-block px-2.5 py-1 rounded-full text-[11px] font-bold bg-emerald-500/15 text-emerald-400 border border-emerald-500/30';
+      }
+
+      const rowsEl = document.getElementById('report-rows');
+      rowsEl.innerHTML = state.categories.map((cat) => {
+        const rem = (Number(cat.budget) || 0) - (Number(cat.spent) || 0);
+        return `
+          <div class="grid grid-cols-12 items-center px-1.5 py-1 rounded-lg odd:bg-surface-800/40 tabular-nums">
+            <div class="col-span-4 text-zinc-200 truncate pr-1">${escapeHtml(cat.name)}</div>
+            <div class="col-span-3 text-right text-zinc-400">${formatYen(cat.budget)}</div>
+            <div class="col-span-2 text-right text-zinc-300">${formatYen(cat.spent)}</div>
+            <div class="col-span-3 text-right font-semibold ${rem < 0 ? 'text-red-400' : 'text-emerald-400'}">${formatYen(rem)}</div>
+          </div>
+        `;
+      }).join('');
+    };
+
+    // Init
+    document.addEventListener('DOMContentLoaded', () => {
+      loadState();
+      document.getElementById('current-month-label').textContent = getMonthLabel();
+      renderHome();
+
+      // Close overlays
+      document.querySelectorAll('[data-close]').forEach((el) => {
+        el.addEventListener('click', () => closeOverlay(el.dataset.close));
+      });
+
+      // Toggle Edit / Reorder mode
+      const toggleEdit = () => {
+        isEditMode = !isEditMode;
+        renderHome();
+        if (!isEditMode) showToast('並び順と予算を保存しました');
+      };
+      document.getElementById('btn-toggle-edit-mode').addEventListener('click', toggleEdit);
+      document.getElementById('btn-done-edit-mode').addEventListener('click', toggleEdit);
+
+      // Tabs
+      document.querySelectorAll('.nav-tab').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const tab = btn.dataset.tab;
+          document.querySelectorAll('.nav-tab').forEach((b) => {
+            const active = b.dataset.tab === tab;
+            b.classList.toggle('text-emerald-400', active);
+            b.classList.toggle('text-zinc-500', !active);
+          });
+          document.getElementById('view-home').classList.toggle('hidden', tab !== 'home');
+          document.getElementById('view-report').classList.toggle('hidden', tab !== 'report');
+          if (tab === 'report') renderReport();
+        });
+      });
+
+      // Income Modal
+      document.getElementById('btn-open-income-modal').addEventListener('click', () => {
+        document.getElementById('input-income-direct').value = state.income || 0;
+        document.getElementById('input-income-add-amount').value = '';
+        document.getElementById('input-income-add-note').value = '';
+        renderIncomeHistory();
+        openOverlay('modal-income');
+      });
+
+      document.getElementById('btn-save-income-direct').addEventListener('click', () => {
+        const val = Math.max(0, parseInt(document.getElementById('input-income-direct').value, 10) || 0);
+        state.income = val;
+        saveState();
+        renderHome();
+        closeOverlay('modal-income');
+        showToast('収入合計を設定しました');
+      });
+
+      document.getElementById('btn-add-income-entry').addEventListener('click', () => {
+        const amount = Math.max(0, parseInt(document.getElementById('input-income-add-amount').value, 10) || 0);
+        if (amount <= 0) {
+          showToast('追加する金額を入力してください');
+          return;
+        }
+        const note = document.getElementById('input-income-add-note').value.trim();
+        state.income = (Number(state.income) || 0) + amount;
+        state.incomeHistory.push({ amount, note, date: getShortDateTime() });
+        document.getElementById('input-income-direct').value = state.income;
+        document.getElementById('input-income-add-amount').value = '';
+        document.getElementById('input-income-add-note').value = '';
+        saveState();
+        renderHome();
+        renderIncomeHistory();
+        showToast(`収入に ${formatYen(amount)} 追加しました`);
+      });
+
+      // Calculator Keypad
+      document.querySelectorAll('.calc-key').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const key = btn.dataset.key;
+          if (key === 'BS') {
+            calcInputStr = calcInputStr.length > 1 ? calcInputStr.slice(0, -1) : '0';
+          } else {
+            if (calcInputStr === '0') {
+              calcInputStr = (key === '0' || key === '00') ? '0' : key;
+            } else if (calcInputStr.length < 8) {
+              calcInputStr += key;
+            }
+          }
+          document.getElementById('calc-display').textContent = Number(calcInputStr).toLocaleString('ja-JP');
+        });
+      });
+
+      // Confirm Deduction
+      document.getElementById('btn-confirm-deduct').addEventListener('click', () => {
+        const amount = parseInt(calcInputStr, 10) || 0;
+        if (amount <= 0) {
+          showToast('金額を入力してください');
+          return;
+        }
+        const cat = state.categories.find(c => c.id === activeCategoryId);
+        if (!cat) return;
+        const note = document.getElementById('calc-note').value.trim();
+        cat.spent = (Number(cat.spent) || 0) + amount;
+        cat.history.push({ amount, note, date: getShortDateTime() });
+        saveState();
+        renderHome();
+        closeOverlay('sheet-deduct');
+        showToast(`${cat.name} から ${formatYen(amount)} 引きました`);
+      });
+
+      // Undo Last Deduction
+      document.getElementById('btn-undo-last').addEventListener('click', () => {
+        const cat = state.categories.find(c => c.id === activeCategoryId);
+        if (!cat || !cat.history || cat.history.length === 0) return;
+        const last = cat.history.pop();
+        cat.spent = Math.max(0, (Number(cat.spent) || 0) - last.amount);
+        saveState();
+        renderHome();
+        updateSheetHeader(cat);
+        renderDeductHistory(cat);
+        showToast('直前の入力を1つ戻しました');
+      });
+
+      // Change Budget from Sheet
+      document.getElementById('btn-sheet-change-budget').addEventListener('click', () => {
+        const cat = state.categories.find(c => c.id === activeCategoryId);
+        if (!cat) return;
+        document.getElementById('modal-budget-title').textContent = `${cat.name} の予算を変更`;
+        document.getElementById('input-single-budget').value = cat.budget;
+        openOverlay('modal-change-budget');
+      });
+
+      document.getElementById('btn-save-single-budget').addEventListener('click', () => {
+        const cat = state.categories.find(c => c.id === activeCategoryId);
+        if (!cat) return;
+        cat.budget = Math.max(0, parseInt(document.getElementById('input-single-budget').value, 10) || 0);
+        saveState();
+        renderHome();
+        updateSheetHeader(cat);
+        closeOverlay('modal-change-budget');
+        showToast('予算を更新しました');
+      });
+
+      // Delete Category from Sheet
+      document.getElementById('btn-sheet-delete-cat').addEventListener('click', () => {
+        const cat = state.categories.find(c => c.id === activeCategoryId);
+        if (!cat) return;
+        document.getElementById('delete-cat-confirm-text').textContent = `「${cat.name}」とこの項目の履歴をすべて削除します。よろしいですか？`;
+        openOverlay('modal-delete-cat');
+      });
+
+      document.getElementById('btn-confirm-delete-cat').addEventListener('click', () => {
+        state.categories = state.categories.filter(c => c.id !== activeCategoryId);
+        saveState();
+        renderHome();
+        closeOverlay('modal-delete-cat');
+        closeOverlay('sheet-deduct');
+        showToast('項目を削除しました');
+      });
+
+      // Add Category
+      document.getElementById('btn-add-category').addEventListener('click', () => {
+        document.getElementById('input-new-cat-name').value = '';
+        document.getElementById('input-new-cat-budget').value = '';
+        openOverlay('modal-add-category');
+      });
+
+      document.getElementById('btn-save-new-cat').addEventListener('click', () => {
+        const name = document.getElementById('input-new-cat-name').value.trim();
+        const budget = Math.max(0, parseInt(document.getElementById('input-new-cat-budget').value, 10) || 0);
+        if (!name) {
+          showToast('項目名を入力してください');
+          return;
+        }
+        state.categories.push({
+          id: 'c_' + Date.now(),
+          name,
+          budget,
+          spent: 0,
+          history: []
+        });
+        saveState();
+        renderHome();
+        closeOverlay('modal-add-category');
+        showToast(`「${name}」を追加しました`);
+      });
+
+      // Download Report as PNG
+      document.getElementById('btn-download-report').addEventListener('click', async () => {
+        const target = document.getElementById('report-capture-area');
+        const btn = document.getElementById('btn-download-report');
+        btn.disabled = true;
+        showToast('PNG画像を生成中...');
+        try {
+          const canvas = await html2canvas(target, {
+            backgroundColor: '#121215',
+            scale: 2,
+            useCORS: true
+          });
+          const link = document.createElement('a');
+          const d = new Date();
+          link.download = `kakeibo_report_${d.getFullYear()}_${d.getMonth() + 1}.png`;
+          link.href = canvas.toDataURL('image/png');
+          link.click();
+          showToast('レポートをPNGで保存しました');
+        } catch (err) {
+          console.error(err);
+          showToast('画像の保存に失敗しました');
+        } finally {
+          btn.disabled = false;
+        }
+      });
+
+      // Reset Month
+      document.getElementById('btn-open-reset-modal').addEventListener('click', () => {
+        openOverlay('modal-reset');
+      });
+
+      document.getElementById('btn-confirm-reset').addEventListener('click', () => {
+        state.income = 0;
+        state.incomeHistory = [];
+        state.categories.forEach((c) => {
+          c.spent = 0;
+          c.history = [];
+        });
+        saveState();
+        renderHome();
+        renderReport();
+        closeOverlay('modal-reset');
+        showToast('翌月用にリセットしました');
+      });
+    });
+  </script>
+</body>
+</html>
